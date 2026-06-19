@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASRS Staff Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body style="display: flex; align-items: center; justify-content: center;">
+    <div class="neu-card login-card">
+        <h2 style="text-align: center; margin-bottom: 2rem; color: var(--accent);">ASRS Auth</h2>
+        
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <input type="text" id="username" class="neu-input" placeholder="Username (e.g., admin or tech)">
+            <input type="password" id="password" class="neu-input" placeholder="Password">
+            <button class="neu-btn neu-btn-primary" onclick="login()" style="margin-top: 1rem;">Authenticate</button>
+        </div>
+        <p id="error-msg" style="color: var(--danger); text-align: center; margin-top: 1rem; font-size: 0.85rem;"></p>
+        <p style="text-align: center; margin-top: 2rem;"><a href="/customer" style="color: var(--text-muted); font-size: 0.85rem; text-decoration: none;">← Back to Storefront</a></p>
+    </div>
+
+    <script>
+        async function login() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            
+            const res = await fetch('/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: u, password: p})
+            });
+            
+            if(res.ok) {
+                window.location.href = '/admin';
+            } else {
+                document.getElementById('error-msg').innerText = "Invalid credentials";
+            }
+        }
+    </script>
+</body>
+</html>

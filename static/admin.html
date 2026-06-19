@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASRS Admin Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+</head>
+<body>
+    <div class="app-container" style="width: 100%; max-width: 1400px; padding: 2rem;">
+        <header class="header-nav">
+            <div class="logo-text">ASRS Control Panel</div>
+            <div class="flex-row">
+                <span class="text-muted" id="user-role-display">Role: --</span>
+                <a href="/logout" class="neu-btn" style="text-decoration: none;">Logout</a>
+            </div>
+        </header>
+
+        <div class="tabs-container">
+            <div class="tab active" onclick="switchTab('dashboard')">Operations</div>
+            <div class="tab" onclick="switchTab('analytics')">Analytics & Sorting</div>
+            <div class="tab" onclick="switchTab('orders')">Pending Orders <span id="orders-badge" class="badge" style="display:none;">0</span></div>
+        </div>
+
+        <div class="grid-layout">
+            <!-- Left Column: Alerts & Grid -->
+            <div style="display: flex; flex-direction: column; gap: 2rem;">
+                <div class="neu-card">
+                    <h3>System Alerts</h3>
+                    <div id="alerts-container" class="neu-list mt-4" style="max-height: 200px; overflow-y: auto;">
+                        <!-- Alerts here -->
+                    </div>
+                </div>
+
+                <div class="neu-card" style="display: flex; flex-direction: column; align-items: center;">
+                    <h3 style="align-self: flex-start; width: 100%;">Storage Grid</h3>
+                    <div class="storage-grid-container mt-4" id="storage-grid">
+                        <!-- Grid cells injected here -->
+                    </div>
+                    <div class="flex-row mt-4" style="font-size: 0.8rem; color: var(--text-muted); width: 100%; justify-content: center;">
+                        <span style="display:flex; align-items:center; gap:6px;"><div style="width:10px;height:10px;background:var(--bg-color);box-shadow:var(--shadow-extruded-sm);border-radius:2px;"></div> Empty</span>
+                        <span style="display:flex; align-items:center; gap:6px;"><div style="width:10px;height:10px;background:var(--accent);border-radius:2px;"></div> Occupied</span>
+                        <span style="display:flex; align-items:center; gap:6px;"><div style="width:10px;height:10px;background:#d29922;border-radius:2px;"></div> Low/Exp</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Dynamic Content based on Tabs -->
+            <div>
+                <!-- Tab: Operations -->
+                <div id="dashboard-tab" class="tab-content active">
+                    <div class="neu-card">
+                        <h3>Gantry Control (Store)</h3>
+                        <div class="mt-4" style="position: relative;">
+                            <label class="text-muted">Medicine Search</label>
+                            <input type="text" id="admin-search" class="neu-input mt-4" placeholder="Search to store..." autocomplete="off">
+                            <div id="admin-search-results" class="autocomplete-list" style="position:absolute; width:100%; background:var(--bg-color); border-radius:16px; box-shadow:var(--shadow-extruded-sm); max-height:200px; overflow-y:auto; z-index:100; display:none; margin-top:8px;"></div>
+                        </div>
+                        <input type="hidden" id="selected-med-id">
+                        
+                        <div id="existing-batches-info" class="text-muted mt-4" style="font-size: 0.85rem; display: none;"></div>
+                        
+                        <div class="flex-row mt-4">
+                            <input list="medicine-types" id="store-type" class="neu-input" placeholder="Type (e.g. Tablet)">
+                            <datalist id="medicine-types">
+                                <option value="Tablet">
+                                <option value="Capsule">
+                                <option value="Syrup">
+                                <option value="Chewable Tablet">
+                                <option value="Injection">
+                                <option value="Drops">
+                                <option value="Ointment">
+                            </datalist>
+                            
+                            <input type="text" id="store-dosage" class="neu-input" placeholder="Dosage (e.g. 500 mg)">
+                        </div>
+
+                        <div class="flex-row mt-4">
+                            <input type="number" id="store-x" class="neu-input" placeholder="X Coord" min="1" max="16">
+                            <input type="number" id="store-y" class="neu-input" placeholder="Y Coord" min="1" max="16">
+                        </div>
+                        <div class="flex-row mt-4">
+                            <input type="number" id="store-qty" class="neu-input" placeholder="Qty" min="1">
+                            <input type="date" id="store-expiry" class="neu-input">
+                        </div>
+                        <button class="neu-btn neu-btn-primary mt-4" onclick="storeMedicine()" style="width: 100%;">Execute Store Job</button>
+                    </div>
+                    
+                    <div class="neu-card mt-4">
+                        <h3>Hardware Terminal</h3>
+                        <div class="terminal-window mt-4" id="hardware-terminal">
+                            <div class="text-muted">Awaiting connection to Cartesian Gantry...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Analytics & Sorting -->
+                <div id="analytics-tab" class="tab-content" style="display:none;">
+                    <div class="neu-card">
+                        <h3>Analytics</h3>
+                        <div class="flex-row mt-4" style="align-items: flex-start;">
+                            <div style="flex: 1; text-align: center; cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'" onclick="showAnalyticsDetail('capacity')">
+                                <h4 class="text-muted mb-2">Grid Capacity</h4>
+                                <p style="font-size: 0.75rem; color: var(--accent); margin-bottom: 8px;">(Click for Details)</p>
+                                <canvas id="capacityChart" width="200" height="200"></canvas>
+                            </div>
+                            <div style="flex: 1; text-align: center; cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'" onclick="showAnalyticsDetail('demand')">
+                                <h4 class="text-muted mb-2">Top Demand Items</h4>
+                                <p style="font-size: 0.75rem; color: var(--accent); margin-bottom: 8px;">(Click for Details)</p>
+                                <canvas id="demandChart" width="200" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="analytics-detail-section" class="neu-card mt-4" style="display: none;">
+                        <div class="flex-row justify-between">
+                            <h3 id="analytics-detail-title">Detailed View</h3>
+                            <button class="neu-btn" style="min-width: 32px; min-height: 32px; padding: 0; color: var(--danger);" onclick="document.getElementById('analytics-detail-section').style.display='none'">X</button>
+                        </div>
+                        <div id="analytics-detail-content" class="neu-list mt-4" style="max-height: 250px; overflow-y: auto;">
+                            <!-- details injected here -->
+                        </div>
+                    </div>
+
+                    <div class="neu-card mt-4">
+                        <h3>Optimal Sorting Algorithm</h3>
+                        <p class="text-muted mt-4 mb-4" style="font-size: 0.9rem;">Analyze inventory to suggest optimal slot swaps to reduce gantry travel time.</p>
+                        
+                        <div class="flex-row">
+                            <select id="sort-strategy" class="neu-input" style="flex: 1;">
+                                <option value="demand">Demand-Based (Usage Priority)</option>
+                                <option value="fefo">FEFO (Expiry Priority)</option>
+                            </select>
+                            <button class="neu-btn" onclick="fetchSuggestions()">Calculate</button>
+                        </div>
+                        
+                        <div id="suggestions-box" class="neu-well mt-4" style="display:none;">
+                            <ul id="suggestions-list" style="margin-left: 20px; font-size: 0.9rem; line-height: 1.6;"></ul>
+                            <button class="neu-btn neu-btn-primary mt-4" style="width: 100%;" onclick="executeSorting()">Execute Sorting Jobs</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Pending Orders -->
+                <div id="orders-tab" class="tab-content" style="display:none;">
+                    <div class="neu-card">
+                        <h3>Incoming Orders</h3>
+                        <div id="orders-container" class="neu-list mt-4" style="max-height: 400px; overflow-y: auto;">
+                            <!-- Orders injected here -->
+                        </div>
+                    </div>
+                    
+                    <div class="neu-card mt-4">
+                        <h3>Past Orders Log</h3>
+                        <div id="past-orders-container" class="neu-list mt-4" style="max-height: 300px; overflow-y: auto; opacity: 0.8;">
+                            <!-- Past orders injected here -->
+                        </div>
+                    </div>
+                </div>
+                
+            </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

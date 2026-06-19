@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pharmacy Storefront</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .store-container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .autocomplete-list {
+            position: absolute;
+            background: var(--bg-color);
+            width: 100%;
+            border-radius: 16px;
+            box-shadow: var(--shadow-extruded-sm);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+            margin-top: 8px;
+        }
+        .autocomplete-item {
+            padding: 12px 20px;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+        .autocomplete-item:hover {
+            background: rgba(108, 99, 255, 0.1);
+        }
+        
+        .cart-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container store-container">
+        <header class="header-nav">
+            <div class="logo-text">MediStore</div>
+            <a href="/login" class="neu-btn" style="text-decoration: none; font-size: 0.9rem;">Staff Login</a>
+        </header>
+
+        <div class="neu-card mb-4" style="position: relative;">
+            <h3 style="margin-bottom: 16px;">Search Medicines</h3>
+            <input type="text" id="search-input" class="neu-input" placeholder="e.g. Napa, Paracetamol..." autocomplete="off">
+            <div id="search-results" class="autocomplete-list"></div>
+        </div>
+
+        <div class="neu-card">
+            <h3 style="margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;">
+                Your Prescription Cart <span id="cart-count" class="badge">0</span>
+            </h3>
+            
+            <div id="cart-items" class="neu-well" style="min-height: 100px; display: flex; flex-direction: column; justify-content: center;">
+                <p id="empty-cart-msg" class="text-muted" style="text-align: center;">Your cart is empty. Search above to add medicines.</p>
+            </div>
+
+            <div class="mt-4" style="text-align: right;">
+                <input type="text" id="customer-name" class="neu-input" placeholder="Your Name (Optional)" style="width: 250px; margin-right: 12px;">
+                <button class="neu-btn neu-btn-primary" onclick="placeOrder()" id="btn-place-order" disabled>Place Order</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let cart = [];
+        let searchTimeout = null;
+
+        const input = document.getElementById('search-input');
+        const resultsBox = document.getElementById('search-results');
+
+        input.addEventListener('input', () => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                const q = input.value;
+                if (q.length < 2) {
+                    resultsBox.style.display = 'none';
+                    return;
+                }
+
+                const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+                const results = await res.json();
+                
+                resultsBox.innerHTML = '';
+                if (results.length > 0) {
+                    results.forEach(med => {
+                        const div = document.createElement('div');
+                        div.className = 'autocomplete-item';
+                        div.innerHTML = `<strong>${med.medicine_name}</strong> <span class="text-muted" style="font-size:0.85rem">(${med.strength})</span> <br> <span class="text-muted" style="font-size:0.8rem">${med.generic_name} | ${med.manufacturer_name}</span>`;
+                        div.onclick = () => addToCart(med);
+                        resultsBox.appendChild(div);
+                    });
+                    resultsBox.style.display = 'block';
+                } else {
+                    resultsBox.style.display = 'none';
+                }
+            }, 600);
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!input.contains(e.target) && !resultsBox.contains(e.target)) {
+                resultsBox.style.display = 'none';
+            }
+        });
+
+        function addToCart(med) {
+            const existing = cart.find(i => i.id === med.id);
+            if (existing) {
+                existing.quantity += 1;
+            } else {
+                cart.push({ ...med, quantity: 1 });
+            }
+            input.value = '';
+            resultsBox.style.display = 'none';
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items');
+            const count = document.getElementById('cart-count');
+            const btn = document.getElementById('btn-place-order');
+
+            if (cart.length === 0) {
+                container.innerHTML = '<p id="empty-cart-msg" class="text-muted" style="text-align: center;">Your cart is empty.</p>';
+                count.innerText = '0';
+                btn.disabled = true;
+                return;
+            }
+
+            container.innerHTML = '';
+            let totalItems = 0;
+
+            cart.forEach((item, index) => {
+                totalItems += item.quantity;
+                const div = document.createElement('div');
+                div.className = 'cart-item';
+                div.innerHTML = `
+                    <div>
+                        <strong>${item.medicine_name}</strong> <span class="text-muted">(${item.strength})</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button class="neu-btn" style="min-width: 28px; min-height: 28px; padding: 0; font-size: 1rem;" onclick="updateQty(${index}, -1)">-</button>
+                        <input type="number" value="${item.quantity}" min="1" style="width: 50px; text-align: center; border-radius: 8px; border: none; padding: 4px; box-shadow: var(--shadow-inset-sm);" onchange="setQty(${index}, this.value)">
+                        <button class="neu-btn" style="min-width: 28px; min-height: 28px; padding: 0; font-size: 1rem;" onclick="updateQty(${index}, 1)">+</button>
+                        <button class="neu-btn" style="min-width: 28px; min-height: 28px; padding: 0; margin-left: 8px; color: var(--danger);" onclick="removeItem(${index})">X</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            count.innerText = totalItems;
+            btn.disabled = false;
+        }
+
+        function updateQty(index, delta) {
+            cart[index].quantity += delta;
+            if (cart[index].quantity < 1) {
+                cart[index].quantity = 1;
+            }
+            renderCart();
+        }
+
+        function setQty(index, val) {
+            const num = parseInt(val);
+            if (num > 0) {
+                cart[index].quantity = num;
+            } else {
+                cart[index].quantity = 1;
+            }
+            renderCart();
+        }
+
+        function removeItem(index) {
+            cart.splice(index, 1);
+            renderCart();
+        }
+
+        async function placeOrder() {
+            const nameInput = document.getElementById('customer-name').value || 'Guest Customer';
+            const items = cart.map(i => ({ medicine_id: i.id, quantity: i.quantity }));
+
+            const btn = document.getElementById('btn-place-order');
+            btn.innerText = 'Placing...';
+            btn.disabled = true;
+
+            const res = await fetch('/api/orders/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ customer_name: nameInput, items: items })
+            });
+
+            if (res.ok) {
+                cart = [];
+                renderCart();
+                document.getElementById('customer-name').value = '';
+                alert("Order placed successfully! The pharmacy has been notified.");
+                btn.innerText = 'Place Order';
+            } else {
+                const data = await res.json();
+                alert(data.message || "Error placing order.");
+                btn.innerText = 'Place Order';
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
